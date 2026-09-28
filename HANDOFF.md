@@ -149,7 +149,7 @@ wireless limitless/                 ← git 저장소 루트
 ├─ packaging/                 install.cmd/ps1, uninstall.cmd/ps1 (배포 패키지에 복사됨)
 ├─ licenses/                  OFL(나눔스퀘어라운드), MIT(qcyx EQ 테이블)
 ├─ tools/                     build.ps1, package.py, make_icon.py, make_version_info.py, make_previews.py,
-│                             preview_mock.js, entry.py, live_check.py, live_write_test.py
+│                             preview_mock.js, entry.py, live_check.py, live_write_test.py, update_dry_run.py
 ├─ tests/                     test_protocol.py, test_updater.py
 └─ build/, release/ (gitignore) PyInstaller 산출물, 배포 zip
 ```
@@ -207,6 +207,7 @@ wireless limitless/                 ← git 저장소 루트
   - 실기기 읽기 동기화 OK(약 8초 내 연결·동기화), 쓰기 검증 16/16 통과 후 원복(2회 실행, 빠른 연속 EQ 변경 포함).
   - 소스 실행·PyInstaller exe·설치본 모두 연결·표시 정상, 끊김 후 자동 재연결 확인.
   - 배포 zip 개인정보 검사 통과(기기 주소·사용자 경로·설정/로그 파일 없음).
+  - 자체 업데이트 종단 검증(`tools/update_dry_run.py`): 실제 v1.0.0 릴리즈 확인·다운로드·SHA-256 일치·안전 압축 해제 + 교체 스크립트를 격리 폴더에서 실행해 미러링·백업·정리·자기 삭제 확인.
 - 확인된 이슈/관찰:
   - exe 테스트 중 EQ 프리셋을 연달아 바꾼 직후 연결이 1회 끊겼다가 6초 뒤 자동 재연결(원인 미확정: 이어버드를 케이스에 넣었을 가능성). 예방으로 EQ 전송을 0.6초 간격 + 최신 값만 전송하도록 변경했고, 재검증에서 재현되지 않음.
   - 미검증 쓰기: LDAC·듀얼 연결 전환, 이름 변경, 이어버드 찾기(0x05), 기본값 복원/공장 초기화 (사용자 승인 범위 밖 또는 파괴적).
