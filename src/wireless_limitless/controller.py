@@ -81,9 +81,12 @@ def _blank_state() -> dict[str, Any]:
 
 
 class DeviceController:
-    def __init__(self, storage: Storage, on_state: Callable[[dict], None]):
+    def __init__(self, storage: Storage, on_state: Callable[[dict], None], target_classic: int | None = None):
         self._storage = storage
         self._emit = on_state
+        # Classic Bluetooth address of the paired earbuds this controller belongs
+        # to; used to pick the matching advertisement when several QCY buds are near.
+        self._target_classic = target_classic
         self._transport = QcyTransport(self._on_frame_threadsafe, self._on_battery_threadsafe,
                                        self._on_link_lost_threadsafe)
         self._state = _blank_state()
@@ -187,6 +190,10 @@ class DeviceController:
         if not devices:
             raise TransportError("not_found")
         supported = [d for d in devices if catalog.model_for(d.vendor_id)]
+        if self._target_classic is not None:
+            want = ":".join(f"{self._target_classic:012X}"[i:i + 2] for i in range(0, 12, 2))
+            owned = [d for d in supported if (d.advert.classic_address or "").upper() == want]
+            supported = owned or supported
         preferred = [d for d in supported if prefer and d.address.upper() == prefer.upper()]
         target = (preferred or supported or [None])[0]
         if target is None:
@@ -416,11 +423,31 @@ class DeviceController:
             frame = p.build_anc(setting)
         except p.ProtocolError as exc:
             raise CommandError(str(exc)) from exc
-        self._set(anc=setting.to_dict(), ancPending=True)
         async with self._lock:
-            await self._write(frame)
-            echo = await self._wait_for(Op.ANC, ANC_ECHO_TIMEOUT_S)
-            if echo is None:
+            # Firmware ignores a new scene while the previous switch is still being
+            # applied (before ANC_RESULT 0x28), so let that one settle first.
+            if self._state["ancPending"]:
+                await self._wait_for(Op.ANC_RESULT, ANC_RESULT_TIMEOUT_S)
+            self._set(anc=setting.to_dict(), ancPending=True)
+            applied = False
+            for attempt in range(2):
+                log.info("send op=0x%02X len=%d (try %d)", frame[2], len(frame), attempt + 1)
+                try:
+                    echo = await self._send_and_wait(frame, Op.ANC, ANC_ECHO_TIMEOUT_S)
+                except TransportError as exc:
+                    self._set(ancPending=False)
+                    raise CommandError(MESSAGES.get(exc.code, MESSAGES["write_failed"])) from exc
+                if echo is None:
+                    # Some firmware (MeloBuds N70) stays silent when the scene is
+                    # already active; read it back and accept a matching value.
+                    echo = await self._query(Op.ANC)
+                if echo is not None and p.parse_anc(echo) == setting:
+                    applied = True
+                    break
+                # Echo of a different scene: the device was busy. Wait for it to
+                # settle, then send once more.
+                await self._wait_for(Op.ANC_RESULT, ANC_RESULT_TIMEOUT_S)
+            if not applied:
                 await self._query(Op.ANC)
                 self._set(ancPending=False)
                 raise CommandError("이어버드가 노이즈 제어 변경을 확인하지 않았어요. 다시 시도해 주세요.")

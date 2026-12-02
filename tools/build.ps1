@@ -28,6 +28,7 @@ $versionJson = Join-Path $root 'version.json'
     --paths (Join-Path $root 'src') `
     --add-data "$ui;ui" `
     --add-data "$versionJson;." `
+    --add-data "$(Join-Path $root 'assets\icon.ico');." `
     --exclude-module pytest --exclude-module PIL --exclude-module tkinter `
     --distpath (Join-Path $root 'build\dist') `
     --workpath (Join-Path $root 'build\work') `

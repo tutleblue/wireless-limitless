@@ -17,6 +17,7 @@ DEFAULTS: dict[str, Any] = {
     "lastDevice": None,  # {"address": str, "vendorId": int}
     "checkUpdatesOnStart": True,
     "customEqPresets": [],  # [{"name": str, "gains": [10 x number]}]
+    "selectedDevice": None,  # hub device key shown when the app opens
 }
 
 MAX_CUSTOM_PRESETS = 20

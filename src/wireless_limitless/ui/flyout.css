@@ -1,0 +1,62 @@
+/* Quick-settings style flyout: follows the Windows light/dark app theme. */
+@font-face { font-family: "NanumSquareRound"; src: url("fonts/NanumSquareRoundR.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "NanumSquareRound"; src: url("fonts/NanumSquareRoundB.woff2") format("woff2"); font-weight: 700; }
+@font-face { font-family: "NanumSquareRound"; src: url("fonts/NanumSquareRoundEB.woff2") format("woff2"); font-weight: 800; }
+
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f3; --fg: #1b1b1b; --sub: #5f5f5f; --tile: #fbfbfb; --tile-b: #e3e3e3;
+  --on: #005fb8; --on-fg: #ffffff; --track: #c8c8c8; --hover: rgba(0, 0, 0, 0.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #242424; --fg: #ffffff; --sub: #c5c5c5; --tile: #2f2f2f; --tile-b: #3a3a3a;
+    --on: #4cc2ff; --on-fg: #0b1a24; --track: #6b6b6b; --hover: rgba(255, 255, 255, 0.06);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; user-select: none; }
+body { font: 14px/1.4 "NanumSquareRound", "Segoe UI", "Malgun Gothic", sans-serif; }
+.sprite { display: none; }
+[hidden] { display: none !important; }
+svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+
+.fly { display: flex; flex-direction: column; gap: 14px; height: 100%; padding: 18px 20px 20px; border: 1px solid var(--tile-b); border-radius: 12px; }
+
+.head { display: flex; align-items: center; gap: 12px; }
+.head-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--tile); border: 1px solid var(--tile-b); }
+.head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 2px 6px; border-radius: 8px; text-align: left; }
+.head-text:hover { background: var(--hover); }
+.head-text b { font-weight: 800; font-size: 14.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head-text small { font-size: 12px; color: var(--sub); }
+.icon-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; }
+.icon-btn:hover { background: var(--hover); }
+
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  height: 74px; border-radius: 10px; background: var(--tile); border: 1px solid var(--tile-b);
+  font-weight: 700; font-size: 12.5px; transition: background 0.15s, color 0.15s;
+}
+.tile svg { width: 22px; height: 22px; }
+.tile:hover { filter: brightness(1.04); }
+.tile.on { background: var(--on); border-color: var(--on); color: var(--on-fg); }
+.tile.pending { animation: pulse 1s ease-in-out infinite; }
+.tile:disabled { opacity: 0.45; cursor: default; }
+@keyframes pulse { 50% { opacity: 0.6; } }
+.note { margin: -4px 0 0; font-size: 12px; color: var(--sub); }
+
+.vol { display: flex; align-items: center; gap: 10px; }
+.vol input { flex: 1; appearance: none; height: 20px; background: transparent; --fill: 50%; }
+.vol input::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--on) 0 var(--fill), var(--track) var(--fill) 100%); }
+.vol input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--on); border: 4px solid var(--bg); box-shadow: 0 0 0 1px var(--tile-b); }
+.vol-val { width: 30px; text-align: right; font-weight: 700; color: var(--sub); }
+.tone { display: flex; align-items: center; gap: 10px; }
+.tone-label { width: 36px; font-size: 12.5px; font-weight: 700; color: var(--sub); }
+.seg { flex: 1; display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--tile); border: 1px solid var(--tile-b); }
+.seg button { flex: 1; padding: 5px 0; border-radius: 6px; font-size: 12.5px; font-weight: 700; color: var(--sub); }
+.seg button.on { background: var(--on); color: var(--on-fg); }
+.seg button:disabled { opacity: 0.45; cursor: default; }
+.empty { margin: auto 0; text-align: center; color: var(--sub); }

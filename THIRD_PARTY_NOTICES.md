@@ -7,6 +7,7 @@ Wireless Limitless bundles or builds on the following components.
 | Python runtime | 3.14 | PSF-2.0 | Interpreter embedded by PyInstaller |
 | [bleak](https://github.com/hbldh/bleak) | 3.0.2 | MIT | Bluetooth LE (WinRT backend) |
 | [pywinrt](https://github.com/pywinrt/pywinrt) (`winrt-*`) | 3.2.1 | MIT | Windows Runtime bindings used by bleak |
+| [comtypes](https://github.com/enthought/comtypes) | 1.4.17 | MIT | Windows Core Audio (output device, volume, Bluetooth audio connect) |
 | [pywebview](https://github.com/r0x0r/pywebview) | 6.2.1 | BSD-3-Clause | Native window hosting the WebView2 UI |
 | [pythonnet](https://github.com/pythonnet/pythonnet) / clr_loader | 3.1.0 / 0.3.1 | MIT | .NET bridge used by pywebview |
 | cffi / pycparser | 2.1.1 / 3.0 | MIT-0 / BSD-3-Clause | Dependencies of clr_loader |

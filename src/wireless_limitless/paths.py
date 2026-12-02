@@ -29,6 +29,16 @@ def ui_index() -> Path:
     return resource_root() / "ui" / "index.html"
 
 
+def flyout_page() -> Path:
+    return resource_root() / "ui" / "flyout.html"
+
+
+def icon_file() -> Path:
+    if is_frozen():
+        return resource_root() / "icon.ico"
+    return Path(__file__).resolve().parents[2] / "assets" / "icon.ico"
+
+
 def version_file() -> Path:
     if is_frozen():
         return resource_root() / "version.json"

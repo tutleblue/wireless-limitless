@@ -33,6 +33,18 @@ GitHub 릴리즈 기반으로 스스로 업데이트한다.
 3. GitHub: **공개 저장소 `jykim5215/wireless-limitless` 새로 만들기 승인**. 단, 실제 push/Release 직전에 올릴 내용을 다시 확인받는다.
 4. 실기기 쓰기 테스트 허용 범위: **"소음 제어·EQ·설정 전환" (테스트 후 원래 값 복원)**. "이어버드 찾기" 소리 테스트는 **허용되지 않음**.
 
+5. **v1.1 확장 요청 원문**:
+   > "다른 블루투스 기기도 다른회사의 것들도 연결하고 기능을 모두 사용할 수 있게 해줘"
+   - 범위 질문에 대한 사용자 선택: **"모든 기기 공통 기능"** + **"주요 브랜드 전용 모듈(실험적)"**. "Philips TAH8000 전용 기능(휴대폰 블루투스 로그 캡처 기반 분석)"은 **선택하지 않음**.
+   - 해석: (a) 브랜드와 무관하게 모든 블루투스 기기에 대해 목록·연결/해제·배터리·소리 출력 전환·볼륨·새 기기 페어링을 제공, (b) 공개 분석 자료가 있는 브랜드(Samsung Galaxy Buds, Sony, Apple AirPods, Soundcore, Huawei FreeBuds, Nothing)는 전용 기능(배터리·소음 제어·EQ 등)을 **실험적**으로 제공(해당 기기가 없어 실기기 검증 불가 → UI에 "실험적" 표시), (c) QCY는 기존 전용 기능 유지(검증 완료).
+   - "기능을 모두"를 문자 그대로 모든 제조사의 모든 기능으로 구현하는 것은 불가능(제조사마다 비공개 프로토콜) → 공개 자료로 확인 가능한 핵심 기능으로 한정하고, 그 사실을 UI와 문서에 명시.
+6. **빠른 설정 요청 원문** (Windows 빠른 설정의 Spotify 미디어 카드 캡처와 함께):
+   > "여기있는 스포티 파이처럼, 이어폰 설정도 쉽게 쉽게 여기서 바꿀수 있으면 좋겠어. 음원 제어는 이미 있으니까, 노캔 설정, 음량정도?"
+   - Windows 빠른 설정 패널에는 외부 앱이 타일·카드를 넣을 공개 API가 없음(미디어 카드는 SMTC 재생 세션 전용) → **작업 표시줄 트레이 아이콘 + 빠른 설정 모양의 작은 창(flyout)**으로 구현. 트레이 아이콘 클릭 → 화면 오른쪽 아래에 뜸, 바깥을 누르거나 Esc로 닫힘.
+   - 내용: 기기 이름·배터리, 소음 제어 3칸(노이즈 캔슬링/주변음/일반), 볼륨·음소거. 음원 제어는 Windows에 이미 있어 넣지 않음.
+   - 추가 요청(분기 세션 경유): **알림음 볼륨(낮음 4 / 보통 6 / 높음 8 / 최대 10)**도 빠른 설정 창에 넣기 → 반영.
+   - 같이 넣은 것: 메인 창 닫기 = 트레이로 숨김(종료는 트레이 우클릭 메뉴), 앱 설정에 "Windows 시작 시 트레이에서 실행"(기본 꺼짐, 설치본에서만 보임).
+
 ### 2-2. 사용자의 앱 제작 프로세스 규칙 (모든 작업에 항상 적용)
 1. **배포용 압축파일 + 보안 점검**: 앱 파일을 만들 때마다 배포 zip을 함께 만든다. zip에는 이 PC에서 실험하며 생긴 개인정보(블루투스 주소, 사용자 경로, 로그 등)를 넣지 않고 보안 점검 결과(`SECURITY.md`)를 포함한다. 결과 보고 끝에 "개선한 취약점(없으면 없음)"을 적는다.
 2. **UI/UX**: 말한 대로만 만들지 말고 실제 사용자 시뮬레이션으로 구획/통합을 스스로 결정, 중복 기능은 통합. **스타일 후보 3개 이상을 HTML로 보여 주고 사용자가 반드시 선택**.
@@ -165,6 +177,21 @@ wireless limitless/                 ← git 저장소 루트
 
 ---
 
+### 3-7. v1.1 멀티 기기 설계 (진행 중)
+- **기기 모델**: 물리 기기 1대 = Windows의 클래식 BT 기기 + (있으면) LE 기기 + 오디오 엔드포인트(재생/녹음) + (있으면) 제조사 모듈 세션. 같은 `ContainerId`로 묶고, LE 기기가 다른 컨테이너면 이름("LE-" 접두사)으로 병합. QCY는 광고의 클래식 주소로 연결.
+- **공통 계층 `src/wireless_limitless/win/`**
+  - `bt.py` (WinRT): 페어링된 기기 목록(2.5초 폴링: 이름·ClassOfDevice·연결 상태·ContainerId), 배터리(`{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2` — HFP/LE 노드), SDP(RFCOMM) 서비스 UUID(제조사 판별용), 새 기기 검색(DeviceWatcher, 미페어링 BT/LE) + `Pairing.PairAsync()` / `UnpairAsync()`.
+  - `audio.py` (comtypes, 전용 MTA 스레드): Core Audio 엔드포인트 열거 + `PKEY_Device_ContainerId`로 기기 매칭, 기본 출력 전환(`IPolicyConfig.SetDefaultEndpoint`, console/multimedia/communications), 볼륨·음소거(`IAudioEndpointVolume`), **연결/해제**(엔드포인트 토폴로지 → KS 필터 `IKsControl`, `KSPROPSETID_BtAudio {7FA06C40-B8F6-4C7E-8556-E8C33A12E54D}` / `ONESHOT_RECONNECT=0`, `ONESHOT_DISCONNECT=1` — Windows 소리 설정의 연결 버튼과 같은 방식).
+  - `rfcomm.py` (WinRT `StreamSocket`): 제조사 모듈용 RFCOMM 전송(서비스 UUID로 접속, 읽기 루프, 쓰기).
+- **제조사 모듈 `src/wireless_limitless/vendors/`**: `base.py`(매칭·세션 인터페이스 + UI 스키마), `qcy.py`(기존 controller 어댑터), `samsung.py`, `sony.py`, `airpods.py`(BLE 광고 배터리, 읽기 전용), `soundcore.py`, `huawei.py`, `nothing.py`. 프로토콜 사실 자료는 `docs/protocols/*.md`(공개 분석 자료 요약 — 코드 복사 없음, GPL 코드 미사용).
+- **UI 스키마(제조사 공통)**: `battery`, `noise`(모드 목록 + 선택적 레벨), `eq`(프리셋 목록 + 선택적 사용자 지정), `toggles`(스위치 목록), `info`. QCY는 기존 전용 화면(홈/터치 조작/설정)을 그대로 사용.
+- **정보 구조(IA)**: 사이드바 = **내 기기 목록**(아이콘·이름·연결 점·배터리) + "기기 추가" + 하단 "앱 설정". 본문 = 선택한 기기 페이지: 상단 헤더(상태, 배터리, [연결]/[연결 해제], [이 기기로 소리 듣기], 볼륨) + 제조사 모듈 탭(있을 때). 중복 방지: 연결·출력·볼륨은 헤더에만, 앱 업데이트는 "앱 설정"에만.
+- **버전**: 1.1.0 (기능 추가, 설정 파일 하위 호환 — 1.0.0 자체 업데이트로 받을 수 있음).
+- **트레이 / 빠른 설정 창**: `win/tray.py`(ctypes `Shell_NotifyIconW`, 전용 스레드, 왼쪽 클릭 → 창 토글, 오른쪽 클릭 → "열기/종료"), `ui/flyout.html·css·js`(같은 `Bridge` API를 씀, `StatePusher`가 두 창 모두에 상태를 보냄), `app.py`의 `FLYOUT_SIZE`(360×304 논리 px)·작업 영역 오른쪽 아래 배치·**보이고 0.6초 안의 숨김 요청 무시**(보일 때 포커스가 튀며 blur가 먼저 오는 문제), JS는 포커스를 한 번 받은 뒤에만 blur로 닫음. 트레이 클릭 때 `SetForegroundWindow(트레이 창)`을 먼저 불러 포커스 권한을 얻음. 시스템 라이트/다크 테마를 따름. `autostart.py`는 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`에 `"<설치폴더>\WirelessLimitless.exe" --tray`(`--tray` = 메인 창 숨긴 채 시작).
+- **N70 소음 제어 특성**(펌웨어 3.0.13): 같은 값을 다시 쓰면 응답(echo)이 없음 → 조회로 읽어 같으면 성공 처리. 이전 전환의 완료 알림(0x28)이 오기 전 새 명령은 무시 → `set_anc`는 대기 중이면 0x28을 기다린 뒤 보내고 1회 재시도. 음성 언어 0x19: "WQ00" 영어(원래 값), "WQ01" 중국어 적용, "WQ02/03" 무시, 비프음만 옵션 없음. EQ 형식 미검증(`eq=False` → 메인 창은 "좌우 밸런스" 카드만).
+
+---
+
 ## 4. 구현 계획 (진행 순서 · 설계 결정)
 
 1. ✅ 프로토콜 계층 + 단위 테스트(실기기 캡처 바이트 고정, 식별자는 가짜 값).
@@ -198,17 +225,13 @@ wireless limitless/                 ← git 저장소 루트
 
 ## 6. 현재 상태
 
-- **단계: v1.0.0 완성 — GitHub 공개 저장소 + Release로 게시** (2026-09-29)
-- GitHub: https://github.com/jykim5215/wireless-limitless (public). 마지막 업로드 버전 **v1.0.0** (Release 자산: `WirelessLimitless-1.0.0-win64.zip`, `.sha256`, `version.json`).
-- 앱 내 업데이트: 구현 완료 — 시작 4초 후 자동 확인(설정에서 끌 수 있음) + 설정 › 앱 › 업데이트 확인. 설치 폴더에서만 자동 교체.
-- 이 PC: `%LOCALAPPDATA%\Programs\WirelessLimitless`에 설치, 바탕화면·시작 메뉴 바로가기 생성됨.
-- 검증:
-  - 단위 테스트 58개 통과(`python -m pytest`).
-  - 실기기 읽기 동기화 OK(약 8초 내 연결·동기화), 쓰기 검증 16/16 통과 후 원복(2회 실행, 빠른 연속 EQ 변경 포함).
-  - 소스 실행·PyInstaller exe·설치본 모두 연결·표시 정상, 끊김 후 자동 재연결 확인.
-  - 배포 zip 개인정보 검사 통과(기기 주소·사용자 경로·설정/로그 파일 없음).
-  - 자체 업데이트 종단 검증(`tools/update_dry_run.py`): 실제 v1.0.0 릴리즈 확인·다운로드·SHA-256 일치·안전 압축 해제 + 교체 스크립트를 격리 폴더에서 실행해 미러링·백업·정리·자기 삭제 확인.
-- 확인된 이슈/관찰:
-  - exe 테스트 중 EQ 프리셋을 연달아 바꾼 직후 연결이 1회 끊겼다가 6초 뒤 자동 재연결(원인 미확정: 이어버드를 케이스에 넣었을 가능성). 예방으로 EQ 전송을 0.6초 간격 + 최신 값만 전송하도록 변경했고, 재검증에서 재현되지 않음.
-  - 미검증 쓰기: LDAC·듀얼 연결 전환, 이름 변경, 이어버드 찾기(0x05), 기본값 복원/공장 초기화 (사용자 승인 범위 밖 또는 파괴적).
-- 다음 할 일(제안): 백로그 참고. 새 버전을 낼 때는 `version.json` 버전·changelog 수정 → `tools\build.ps1` → 커밋 → 사용자 확인 → push + `gh release create vX.Y.Z release\WirelessLimitless-X.Y.Z-win64.zip release\WirelessLimitless-X.Y.Z-win64.zip.sha256 release\version.json`.
+- **v1.0.0**: 완성·게시됨 (https://github.com/jykim5215/wireless-limitless , Release v1.0.0). 이 PC에 설치 + 바로가기.
+- **v1.1.0 — 빌드 완료, push/Release 전(사용자 확인 대기)** (2026-12-02). `release\WirelessLimitless-1.1.0-win64.zip` 생성, 개인정보 검사 통과, 단위 테스트 58개 통과, 빌드된 exe 실행·N70 연결 확인.
+  - ✅ 멀티 기기 메인 창: 소스·빌드 모두 실행·렌더링 확인(N70: 연결·배터리 L/R/케이스·출력·볼륨·소음 제어·밸런스 카드).
+  - ✅ 허브 안 QCY 모듈 실기기 동작(N70): 소음 제어 전환(주변음→적응형→일반), 알림음 볼륨 — 시험 후 원래 값(일반, 보통)으로 복원.
+  - ✅ 트레이 빠른 설정 창: 오른쪽 아래 표시, 소음 제어 3칸·알림음 4단계 클릭 동작 확인(복원함). 볼륨 슬라이더는 메인 창과 같은 API(메인 창에서 검증).
+  - ⚠️ 미검증: 트레이 우클릭 "종료"(메인 창 닫기→트레이 숨김은 빌드본에서 확인), "Windows 시작 시 실행" 켜기/끄기(설치본에서만 보임 — 1.1.0 설치 후 확인), 고배율이 아닌(100%) 화면에서 창 위치.
+  - ⚠️ `win/audio.py` 연결/해제(IKsControl ONESHOT), `win/bt.py` pair/unpair, `win/rfcomm.py`는 실기기 미검증.
+  - ❌ 다른 브랜드 전용 모듈(samsung/sony/airpods/soundcore/huawei/nothing) 미구현 — 1.1.0은 "모든 기기 공통 기능 + QCY 전용"까지. 구현 시 공개 자료의 사실만 사용(GPL/AGPL 코드 복사 금지), `SchemaSession`(set_noise/set_eq/set_toggle/refresh) 인터페이스.
+  - ❌ `tools/preview_mock.js`를 허브 스냅샷 형식(`{ready, devices:[…], discovery, selected}`)으로 갱신, 허브 병합·키 단위 테스트 추가.
+- 주의: 주변 검색에 다른 사람의 Galaxy Buds·Sony 기기 이름이 보임 — 절대 연결·페어링·명령 전송 금지, 이름을 로그/파일에 남기지 않기.

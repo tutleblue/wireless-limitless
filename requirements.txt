@@ -1,2 +1,6 @@
 bleak==3.0.2
 pywebview==6.2.1
+comtypes==1.4.17
+winrt-Windows.Devices.Bluetooth.Rfcomm==3.2.1
+winrt-Windows.Networking==3.2.1
+winrt-Windows.Networking.Sockets==3.2.1

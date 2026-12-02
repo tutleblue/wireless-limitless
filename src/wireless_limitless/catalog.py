@@ -64,6 +64,9 @@ class Model:
     vendor_id: int
     name: str
     eq_presets: tuple[EqPreset, ...]
+    # False when the EQ wire format of this model has not been verified; the UI
+    # then hides the equalizer instead of sending HT08-shaped tables to it.
+    eq: bool = True
 
     def preset_by_id(self, preset_id: int) -> EqPreset | None:
         return next((p for p in self.eq_presets if p.id == preset_id), None)
@@ -80,6 +83,7 @@ class Model:
                 {"key": p.key, "label": p.label, "bands": [[b.freq, b.gain_db, b.q, b.kind] for b in p.bands]}
                 for p in self.eq_presets
             ],
+            "eq": self.eq,
             "eqFreqs": list(EQ_FREQS),
             "eqGainLimit": EQ_GAIN_LIMIT_DB,
         }
@@ -90,6 +94,10 @@ class Model:
 MODELS: dict[int, Model] = {
     19790: Model(19790, "QCY HT08 MeloBuds Pro Plus", HT08_EQ_PRESETS),
     19786: Model(19786, "QCY MeloBuds Pro", HT08_EQ_PRESETS),
+    # N70: same ANC scene table (packed cmd ids) as HT08 on QCY's product server;
+    # its EQ preset list differs ("Soft Soundstage") and is not captured yet.
+    23872: Model(23872, "QCY MeloBuds N70", (), eq=False),
+    23877: Model(23877, "QCY MeloBuds N70", (), eq=False),
 }
 
 
