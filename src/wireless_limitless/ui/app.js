@@ -242,7 +242,7 @@
         view = qcyTab;
         renderTabs(QCY_TABS, qcyTab);
         S = v.state;
-        if (S) renderQcy();
+        if (S) renderQcy(); else renderEq();  // no session yet: model unknown, keep only what every QCY has
       } else {
         view = 'schema';
         $('#vendorTabs').replaceChildren();
@@ -316,9 +316,11 @@
 
   function renderEq() {
     // Models whose EQ wire format is unverified (caps.eq === false) keep only the balance slider.
-    const eqOk = !(S.caps && S.caps.eq === false);
+    // Before the first connection the model (and so caps) is unknown: don't show an EQ that may not exist.
+    const eqOk = !!(S && S.caps && S.caps.eq !== false);
     for (const sel of ['#eqPresets', '.card-sound .eq-graph', '.card-sound .divider']) $(sel).hidden = !eqOk;
     $('.card-sound .card-head h2').lastChild.textContent = eqOk ? '이퀄라이저' : '좌우 밸런스';
+    $('#balanceName').hidden = !eqOk;  // the card title already says it
     if (!eqOk) { $('#eqEditor').hidden = true; return; }
     const eq = S.eq;
     const active = eq ? eq.preset : null;
