@@ -38,7 +38,7 @@ class QcySession(VendorSession):
 
     def __init__(self, plugin: QcyPlugin, dev: BtDevice, emit: Callable[[], None], storage: Storage):
         super().__init__(plugin, dev, emit)
-        self._ctrl = DeviceController(storage, self._on_state, target_classic=dev.address)
+        self._ctrl = DeviceController(storage, self._on_state, target_classic=dev.address, target_le=dev.le_address)
         self._snap = self._ctrl.snapshot()
 
     def _on_state(self, snap: dict) -> None:

@@ -52,11 +52,14 @@ class FoundDevice:
 
 
 async def scan(timeout: float, prefer_address: str | None = None,
-               supported: Callable[[int], bool] = lambda _vid: True) -> list[FoundDevice]:
+               supported: Callable[[int], bool] = lambda _vid: True,
+               mine: Callable[[FoundDevice], bool] | None = None) -> list[FoundDevice]:
     """Scan for QCY advertisers (company id 0x521C).
 
-    Returns early once the preferred address is seen, or ~1.5 s after the
-    first supported device so a second nearby QCY device can still show up.
+    With `mine`, returns as soon as a device it accepts is seen and otherwise
+    keeps listening for the whole timeout, whoever else is nearby. Without it,
+    returns once the preferred address is seen, or ~1.5 s after the first
+    supported device so a second nearby QCY device can still show up.
     """
     found: dict[str, FoundDevice] = {}
     done = asyncio.Event()
@@ -70,8 +73,12 @@ async def scan(timeout: float, prefer_address: str | None = None,
         advert = p.parse_advert(bytes(payload))
         if advert is None:
             return
-        found[device.address] = FoundDevice(device, device.address, advert.vendor_id, adv.rssi, advert)
-        if prefer_address and device.address.upper() == prefer_address.upper():
+        hit = FoundDevice(device, device.address, advert.vendor_id, adv.rssi, advert)
+        found[device.address] = hit
+        if mine is not None:
+            if mine(hit):
+                done.set()
+        elif prefer_address and device.address.upper() == prefer_address.upper():
             done.set()
         elif supported(advert.vendor_id) and not first_hit:
             first_hit.append(loop.time())

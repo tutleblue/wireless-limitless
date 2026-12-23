@@ -14,6 +14,7 @@ import webview
 from . import config, paths, updater
 from .bridge import Bridge, StatePusher
 from .hub import DeviceHub
+from .local_link import LocalLink
 from .runner import LoopThread
 from .storage import Storage
 from .vendors.registry import all_plugins
@@ -71,8 +72,15 @@ def main() -> int:
     ble.start()
     pusher = StatePusher()
     audio = AudioService()
-    hub = DeviceHub(storage, audio, pusher.push_state, all_plugins(storage))
+    link = LocalLink(open_window=lambda: show_main())
+
+    def on_state(snap: dict) -> None:
+        pusher.push_state(snap)
+        link.publish(snap)
+
+    hub = DeviceHub(storage, audio, on_state, all_plugins(storage))
     ble.call(hub.start(), 5)
+    ble.call(link.start(hub), 5)
     bridge = Bridge(ble, hub, storage, pusher, version)
 
     window = webview.create_window(
@@ -102,7 +110,6 @@ def main() -> int:
     for w in (window, flyout):
         pusher.attach(w)
         w.events.loaded += (lambda w=w: pusher.mark_ready(w))
-    bridge._attach_window(window)
 
     state = {"quitting": False, "flyout_hidden_at": 0.0, "flyout_visible": False}
 
@@ -154,7 +161,7 @@ def main() -> int:
         return False
 
     window.events.closing += on_closing
-    bridge._attach_shell(show_main=show_main, hide_flyout=hide_flyout)
+    bridge._attach_shell(show_main=show_main, hide_flyout=hide_flyout, quit_app=quit_app)
     tray_icon = tray.TrayIcon(config.APP_NAME, str(paths.icon_file()), toggle_flyout, show_main, quit_app)
     tray_icon.start()
 
@@ -163,6 +170,7 @@ def main() -> int:
     finally:
         tray_icon.stop()
         try:
+            ble.call(link.stop(), 2)
             ble.call(hub.stop(), 10)
         except Exception:  # noqa: BLE001
             log.warning("hub did not stop cleanly", exc_info=True)

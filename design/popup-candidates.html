@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>작은 팝업 시안 3종</title>
+<style>
+@font-face{font-family:NSR;src:url("../src/wireless_limitless/ui/fonts/NanumSquareRoundR.woff2");font-weight:400}
+@font-face{font-family:NSR;src:url("../src/wireless_limitless/ui/fonts/NanumSquareRoundB.woff2");font-weight:700}
+@font-face{font-family:NSR;src:url("../src/wireless_limitless/ui/fonts/NanumSquareRoundEB.woff2");font-weight:800}
+:root{--surface:#fff;--soft:#f4f6f9;--hover:#e9eef5;--line:#e6eaf0;--text:#1b2331;--sub:#4a5465;--accent:#0a66d0;--accent-soft:#e7f0fc;--ok:#16a34a;--danger:#c93022;--track:#d9e0e8}
+*{box-sizing:border-box}body{margin:0;padding:32px;background:#cfd8e3;color:var(--text);font:14px/1.4 NSR,"Malgun Gothic",sans-serif}
+.cols{display:grid;grid-template-columns:360px 440px 340px;gap:40px;align-items:start;width:max-content}
+h2{font-size:16px;font-weight:800;margin:0 0 4px}.cap{margin:0 0 16px;color:#2f3a4a}.lab{margin:20px 0 8px;font-size:12px;font-weight:700;color:#2f3a4a}
+.pop{background:var(--surface);border-radius:26px;box-shadow:0 8px 24px rgba(20,32,52,.16)}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:focus-visible{outline:3px solid rgba(10,102,208,.35);outline-offset:2px}
+.ic{display:grid;place-items:center;width:36px;height:36px;border-radius:50%}.ic:hover{background:var(--hover)}
+.play{background:var(--accent);color:#fff;width:40px;height:40px}.play:hover{background:#0b5bb8}
+.row{display:flex;align-items:center;gap:12px}.grow{flex:1;min-width:0}.t{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.s{font-size:12px;color:var(--sub);white-space:nowrap}
+.dev{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--accent-soft);color:var(--accent)}
+.bat{display:flex;gap:6px}.bat span{flex:1;display:flex;justify-content:center;gap:5px;padding:5px 0;border-radius:99px;background:var(--soft);font-size:12px;font-weight:700}.bat em{font-style:normal;font-weight:400;color:var(--sub)}
+.low{color:var(--danger)}.bat .low{background:#fdecea}
+input[type=range]{appearance:none;width:100%;height:20px;background:none;margin:0;--f:42%}
+input::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(to right,var(--accent) 0 var(--f),var(--track) var(--f) 100%)}
+input::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:#fff;border:5px solid var(--accent)}
+.num{width:24px;text-align:right;font-size:12px;font-weight:700;color:var(--sub)}
+.on{background:var(--accent)!important;color:#fff!important}
+/* A */
+.a{padding:20px;display:grid;gap:16px}.a .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.a .tiles button{display:grid;justify-items:center;gap:6px;padding:12px 0;border-radius:18px;background:var(--soft);font-size:12px;font-weight:700}
+.a .media{padding:8px 8px 8px 16px;border-radius:20px;background:var(--soft);gap:4px}
+/* B */
+.b{padding:16px 18px;display:grid;gap:12px}.b .seg{display:flex;gap:2px;padding:4px;border-radius:99px;background:var(--soft)}.b .seg button{width:44px;height:34px;border-radius:99px;display:grid;place-items:center}
+/* C */
+.c{padding:20px}.rings{display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;margin:16px 0}
+.ring{position:relative;width:72px;height:72px;display:grid;place-items:center}.ring svg{position:absolute;inset:0;width:72px;height:72px;transform:rotate(-90deg);stroke-width:6}.ring b{font-size:16px;font-weight:800}.rings .s{text-align:center;margin-top:4px}
+.c .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:99px;background:var(--soft)}.c .seg button{padding:9px 0;border-radius:99px;font-size:12px;font-weight:700}
+.more{display:grid;gap:12px;margin-top:16px}
+.line{padding:14px 20px 14px 14px}
+</style></head><body>
+<svg style="display:none"><symbol id="buds" viewBox="0 0 24 24"><path d="M7 5.5a3 3 0 0 1 3 3v1a1.8 1.8 0 0 1-1 1.6V18a1.5 1.5 0 0 1-3 0v-6.2A3 3 0 0 1 7 5.5ZM17 5.5a3 3 0 0 0-3 3v1a1.8 1.8 0 0 0 1 1.6V18a1.5 1.5 0 0 0 3 0v-6.2a3 3 0 0 0-1-6.3Z"/></symbol>
+<symbol id="anc" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.2c0 4.3 2.9 8 7 9.3 4.1-1.3 7-5 7-9.3V6z"/><path d="M9 12.2h1.2l1-2.4 1.6 4.8 1-2.4H15"/></symbol>
+<symbol id="amb" viewBox="0 0 24 24"><path d="M8.5 16.5c0 1.9 1.2 3.5 3 3.5 2.2 0 2.6-2.2 3.5-3.4.8-1.1 2.5-2.3 2.5-5.1a5.5 5.5 0 1 0-11 0"/><path d="M11.5 11.3a1.6 1.6 0 1 1 2.6 1.3c-.8.6-1.1 1.1-1.1 2"/></symbol>
+<symbol id="nor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8 12h8"/></symbol>
+<symbol id="vol" viewBox="0 0 24 24"><path d="M4 9.5h3l4.5-4v13L7 14.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+<symbol id="prev" viewBox="0 0 24 24"><path d="M18 6.5v11L9.5 12zM6.5 6.5v11"/></symbol><symbol id="next" viewBox="0 0 24 24"><path d="M6 6.5v11l8.5-5.5zM17.5 6.5v11"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M9 7v10M15 7v10"/></symbol><symbol id="play" viewBox="0 0 24 24"><path d="M8.5 6.5v11l9-5.5z"/></symbol></svg>
+<div class="cols">
+<section><h2>A. 한 장 카드</h2><p class="cap">글자와 버튼이 크고 모두 한눈에 보임</p>
+<div class="pop a"><div class="row"><span class="dev"><svg><use href="#buds"/></svg></span><div class="grow"><div class="t">QCY MeloBuds N70</div><div class="s">연결됨</div></div></div>
+<div class="bat"><span><em>L</em>80%</span><span><em>R</em>75%</span><span><em>케이스</em>60%</span></div>
+<div class="row media"><div class="grow"><div class="t">곡 제목</div><div class="s">아티스트</div></div><button class="ic" aria-label="이전 곡"><svg><use href="#prev"/></svg></button><button class="ic play" aria-label="일시정지"><svg><use href="#pause"/></svg></button><button class="ic" aria-label="다음 곡"><svg><use href="#next"/></svg></button></div>
+<div class="tiles" data-pick><button class="on"><svg><use href="#anc"/></svg>노이즈 캔슬링</button><button><svg><use href="#amb"/></svg>주변음</button><button><svg><use href="#nor"/></svg>일반</button></div>
+<div class="row"><svg><use href="#vol"/></svg><input type="range" value="42" aria-label="볼륨"><span class="num">42</span></div></div>
+<p class="lab">배터리 부족</p><div class="pop line row"><span class="dev" style="background:#fdecea;color:var(--danger)"><svg><use href="#buds"/></svg></span><div class="grow"><div class="t">배터리 부족</div><div class="s">QCY MeloBuds N70</div></div><b class="low">R 18%</b></div>
+<p class="lab">연결 해제</p><div class="pop line row"><span class="dev" style="background:var(--soft);color:var(--sub)"><svg><use href="#buds"/></svg></span><div class="grow"><div class="t">연결 끊김</div><div class="s">QCY MeloBuds N70</div></div></div></section>
+
+<section><h2>B. 낮은 바</h2><p class="cap">세로로 가장 작아 화면을 덜 가림. 노캔은 아이콘만</p>
+<div class="pop b"><div class="row"><span class="dev"><svg><use href="#buds"/></svg></span><div class="grow"><div class="t">QCY MeloBuds N70</div><div class="s">L 80% · R 75% · 케이스 60%</div></div><div class="seg" data-pick><button class="on" title="노이즈 캔슬링" aria-label="노이즈 캔슬링"><svg><use href="#anc"/></svg></button><button title="주변음" aria-label="주변음"><svg><use href="#amb"/></svg></button><button title="일반" aria-label="일반"><svg><use href="#nor"/></svg></button></div></div>
+<div class="row" style="gap:4px"><button class="ic" aria-label="이전 곡"><svg><use href="#prev"/></svg></button><button class="ic play" aria-label="일시정지"><svg><use href="#pause"/></svg></button><button class="ic" aria-label="다음 곡"><svg><use href="#next"/></svg></button><div class="grow" style="padding-left:8px"><div class="t">곡 제목</div><div class="s">아티스트</div></div><svg><use href="#vol"/></svg><span style="width:112px;padding-left:6px"><input type="range" value="42" aria-label="볼륨"></span><span class="num">42</span></div></div>
+<p class="lab">배터리 부족</p><div class="pop line row"><span class="dev" style="background:#fdecea;color:var(--danger)"><svg><use href="#buds"/></svg></span><div class="grow"><div class="t">배터리 부족</div><div class="s">QCY MeloBuds N70</div></div><b class="low">R 18%</b></div>
+<p class="lab">연결 해제</p><div class="pop line row"><span class="dev" style="background:var(--soft);color:var(--sub)"><svg><use href="#buds"/></svg></span><div class="grow"><div class="t">연결 끊김</div><div class="s">QCY MeloBuds N70</div></div></div></section>
+
+<section><h2>C. 배터리 먼저</h2><p class="cap">작게 떴다가 마우스를 올리면 음악·볼륨이 펼쳐짐</p>
+<div class="pop c"><div class="t" style="text-align:center">QCY MeloBuds N70</div><div class="rings" data-rings="80,75,60"></div>
+<div class="seg" data-pick><button class="on">노캔</button><button>주변음</button><button>일반</button></div></div>
+<p class="lab">마우스를 올렸을 때</p>
+<div class="pop c"><div class="t" style="text-align:center">QCY MeloBuds N70</div><div class="rings" data-rings="80,75,60"></div>
+<div class="seg" data-pick><button class="on">노캔</button><button>주변음</button><button>일반</button></div>
+<div class="more"><div class="row" style="gap:4px"><div class="grow"><div class="t">곡 제목</div><div class="s">아티스트</div></div><button class="ic" aria-label="이전 곡"><svg><use href="#prev"/></svg></button><button class="ic play" aria-label="일시정지"><svg><use href="#pause"/></svg></button><button class="ic" aria-label="다음 곡"><svg><use href="#next"/></svg></button></div>
+<div class="row"><svg><use href="#vol"/></svg><input type="range" value="42" aria-label="볼륨"><span class="num">42</span></div></div></div>
+<p class="lab">배터리 부족</p><div class="pop c"><div class="t" style="text-align:center">배터리 부족</div><div class="rings" data-rings="42,18,60" style="margin-bottom:0"></div></div></section>
+</div>
+<script>
+for(const r of document.querySelectorAll('[data-rings]'))r.innerHTML=r.dataset.rings.split(',').map((v,i)=>`<div><div class="ring"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="31" stroke="#d9e0e8"/><circle cx="36" cy="36" r="31" stroke="${v<=20?'#c93022':'#16a34a'}" stroke-dasharray="${v*1.948} 195"/></svg><b class="${v<=20?'low':''}">${v}</b></div><div class="s">${['왼쪽','오른쪽','케이스'][i]}</div></div>`).join('');
+for(const g of document.querySelectorAll('[data-pick]'))g.onclick=e=>{const b=e.target.closest('button');if(b)for(const x of g.children)x.classList.toggle('on',x===b)};
+for(const b of document.querySelectorAll('.play'))b.onclick=()=>{const u=b.querySelector('use'),p=u.getAttribute('href')==='#pause';u.setAttribute('href',p?'#play':'#pause');b.ariaLabel=p?'재생':'일시정지'};
+for(const i of document.querySelectorAll('input'))i.oninput=()=>{i.style.setProperty('--f',i.value+'%');i.closest('.row').querySelector('.num').textContent=i.value};
+</script></body></html>

@@ -23,15 +23,18 @@ log = logging.getLogger(__name__)
 
 SCAN_TIMEOUT_S = 12.0
 QUERY_TIMEOUT_S = 1.5
+RECHECK_DELAY_S = 0.4  # one more read when the first read-back is missing or still old
 ANC_ECHO_TIMEOUT_S = 2.5
 ANC_RESULT_TIMEOUT_S = 10.0
 FIND_AUTO_STOP_S = 60.0
 POLL_INTERVAL_S = 30.0
 RETRY_DELAYS_S = (3, 5, 8, 12)
+NOTICE_S = 5.0
 EQ_WRITE_GAP_S = 0.6  # 147-byte EQ frames: keep the earbuds' radio from being flooded
 
 TOGGLES = {"game": Op.GAME_MODE, "sleep": Op.SLEEP_MODE, "ldac": Op.LDAC, "multipoint": Op.MULTIPOINT}
 TOGGLE_NAMES = {op: name for name, op in TOGGLES.items()}
+RESTARTING_TOGGLES = frozenset({"ldac", "multipoint"})  # the earbuds may reboot instead of answering
 
 MESSAGES = {
     "bluetooth_unavailable": "Windows 설정에서 블루투스를 켜 주세요.",
@@ -44,11 +47,31 @@ MESSAGES = {
     "read_failed": "기기에서 설정을 읽지 못했어요.",
     "not_connected": "이어버드가 연결되어 있지 않아요.",
     "unsupported": "지원 목록에 없는 QCY 모델이에요.",
+    "not_confirmed": "이어버드가 변경을 확인하지 않아 이전 값으로 되돌렸어요.",
+    "refused": "이어버드가 이 변경을 받아들이지 않았어요.",
 }
 
 
 class CommandError(Exception):
     pass
+
+
+def format_address(address: int) -> str:
+    text = f"{address:012X}"
+    return ":".join(text[i:i + 2] for i in range(0, 12, 2))
+
+
+def is_mine(device: FoundDevice, classic: int, le_address: int | None, remembered: str | None) -> bool:
+    """Does this advertisement come from the earbuds paired with this PC?
+
+    The advert normally carries the classic address, which decides. Only when
+    it is missing do we compare the LE address, with the paired LE device or
+    with one that an earlier advert proved to be ours.
+    """
+    if device.advert.classic_address:
+        return device.advert.classic_address.upper() == format_address(classic)
+    known = {a.upper() for a in (format_address(le_address) if le_address else None, remembered) if a}
+    return device.address.upper() in known
 
 
 def _reraise_if_task_cancelled() -> None:
@@ -77,16 +100,19 @@ def _blank_state() -> dict[str, Any]:
         "name": None,
         "touch": None,  # {"1": "play_pause", ...}
         "finding": False,
+        "notice": None,  # {"id": int, "text": str}: a queued write that failed later
     }
 
 
 class DeviceController:
-    def __init__(self, storage: Storage, on_state: Callable[[dict], None], target_classic: int | None = None):
+    def __init__(self, storage: Storage, on_state: Callable[[dict], None], target_classic: int | None = None,
+                 target_le: int | None = None):
         self._storage = storage
         self._emit = on_state
         # Classic Bluetooth address of the paired earbuds this controller belongs
-        # to; used to pick the matching advertisement when several QCY buds are near.
+        # to. When set, only that device is ever connected (see `is_mine`).
         self._target_classic = target_classic
+        self._target_le = target_le
         self._transport = QcyTransport(self._on_frame_threadsafe, self._on_battery_threadsafe,
                                        self._on_link_lost_threadsafe)
         self._state = _blank_state()
@@ -100,6 +126,8 @@ class DeviceController:
         self._device: FoundDevice | None = None
         self._latest: dict[str, Any] = {}
         self._coalescers: dict[str, asyncio.Task] = {}
+        self._before: dict[str, Any] = {}  # last confirmed value of each queued setting
+        self._notice_id = 0
         self._anc_timeout: asyncio.TimerHandle | None = None
         self._find_timeout: asyncio.TimerHandle | None = None
 
@@ -183,24 +211,24 @@ class DeviceController:
             self._set(status="offline", message=MESSAGES.get(exc.code, MESSAGES["connect_failed"]))
 
     async def _connect_once(self) -> None:
-        last = self._storage.get("lastDevice") or {}
-        prefer = last.get("address") if isinstance(last, dict) else None
         self._set(status="searching", message=None)
-        devices = await scan(SCAN_TIMEOUT_S, prefer, supported=lambda vid: catalog.model_for(vid) is not None)
+        prefer = self._remembered_address()
+        if self._target_classic is not None:
+            def mine(d: FoundDevice) -> bool:
+                return is_mine(d, self._target_classic, self._target_le, prefer)
+
+            devices = [d for d in await scan(SCAN_TIMEOUT_S, mine=mine) if mine(d)]
+        else:  # developer tools without a paired device
+            devices = await scan(SCAN_TIMEOUT_S, prefer_address=prefer,
+                                 supported=lambda vid: catalog.model_for(vid) is not None)
         if not devices:
             raise TransportError("not_found")
         supported = [d for d in devices if catalog.model_for(d.vendor_id)]
-        if self._target_classic is not None:
-            want = ":".join(f"{self._target_classic:012X}"[i:i + 2] for i in range(0, 12, 2))
-            owned = [d for d in supported if (d.advert.classic_address or "").upper() == want]
-            supported = owned or supported
         preferred = [d for d in supported if prefer and d.address.upper() == prefer.upper()]
         target = (preferred or supported or [None])[0]
         if target is None:
             vid = devices[0].vendor_id
-            raise TransportError(
-                "unsupported",
-                f"{MESSAGES['unsupported']} (제품 ID {vid}) 현재 HT08 MeloBuds Pro / Pro Plus를 지원해요.")
+            raise TransportError("unsupported", f"{MESSAGES['unsupported']} (제품 ID {vid})")
 
         self._model = catalog.model_for(target.vendor_id)
         self._device = target
@@ -210,10 +238,34 @@ class DeviceController:
                   caps=self._model.capabilities(),
                   battery=target.advert.battery.to_dict())
         await self._transport.connect(target)
-        self._storage.set("lastDevice", {"address": target.address, "vendorId": target.vendor_id})
+        self._remember({"address": target.address, "vendorId": target.vendor_id})
         self._set(status="syncing")
         await self._sync_all()
         self._set(status="connected", message=None)
+
+    @property
+    def _device_key(self) -> str:
+        return f"{self._target_classic:012x}"
+
+    def _remembered_address(self) -> str | None:
+        if self._target_classic is None:
+            entry = self._storage.get("lastDevice")
+        else:
+            entry = (self._storage.get("qcyDevices") or {}).get(self._device_key)
+        return entry.get("address") if isinstance(entry, dict) else None
+
+    def _remember(self, entry: dict | None) -> None:
+        if self._target_classic is None:
+            self._storage.set("lastDevice", entry)
+            return
+        known = self._storage.get("qcyDevices") or {}
+        if entry is None:
+            known.pop(self._device_key, None)
+        else:
+            known[self._device_key] = entry
+        self._storage.set("qcyDevices", known)
+        if self._storage.get("lastDevice") is not None:
+            self._storage.set("lastDevice", None)  # 1.1.0 kept one address for all devices
 
     def _on_link_lost(self) -> None:
         self._cancel_timer("_anc_timeout")
@@ -328,8 +380,8 @@ class DeviceController:
 
     # ---------------------------------------------------------------- syncing
 
-    async def _query(self, op: int, timeout: float = QUERY_TIMEOUT_S) -> bytes | None:
-        return await self._send_and_wait(p.build_query(op), op, timeout)
+    async def _query(self, op: int) -> bytes | None:
+        return await self._send_and_wait(p.build_query(op), op, QUERY_TIMEOUT_S)
 
     async def _send_and_wait(self, frame: bytes, op: int, timeout: float) -> bytes | None:
         assert self._loop is not None
@@ -405,6 +457,55 @@ class DeviceController:
             await asyncio.sleep(settle)
             await self._query(op)
 
+    async def _change(self, key: str, value: Any, frame: bytes, op: int, settle: float = 0.25,
+                      accepted: Callable[[Any], bool] | None = None, may_restart: bool = False) -> None:
+        """Show `value` at once, write it, read it back.
+
+        No answer: put the previous value back. A different answer: the state
+        already holds what the device reported. Both raise CommandError.
+        `accepted` judges the reported state value (None = trust the device).
+        """
+        previous = copy.deepcopy(self._state.get(key))
+        self._set(**{key: value})
+        reply = None
+        async with self._lock:
+            try:
+                await self._write(frame)
+            except CommandError:
+                self._revert(key, value, previous)
+                raise
+            try:
+                await asyncio.sleep(settle)
+                for attempt in range(2):
+                    if attempt:
+                        await asyncio.sleep(RECHECK_DELAY_S)
+                    reply = await self._query(op)
+                    if reply is not None and (accepted is None or accepted(self._state.get(key))):
+                        return
+            except TransportError as exc:
+                if may_restart:
+                    return
+                self._revert(key, value, previous)
+                raise CommandError(MESSAGES.get(exc.code, MESSAGES["write_failed"])) from exc
+        if may_restart:
+            return
+        if reply is None:
+            self._revert(key, value, previous)
+            raise CommandError(MESSAGES["not_confirmed"])
+        raise CommandError(MESSAGES["refused"])
+
+    def _revert(self, key: str, shown: Any, previous: Any) -> None:
+        if self._state.get(key) == shown:  # a newer change must not be undone
+            self._set(**{key: previous})
+
+    def _notify(self, text: str) -> None:
+        """Tell the UI about a failure that shows up after the call returned."""
+        self._notice_id += 1
+        notice = {"id": self._notice_id, "text": text}
+        self._set(notice=notice)
+        assert self._loop is not None
+        self._loop.call_later(NOTICE_S, lambda: self._revert("notice", notice, None))
+
     def _cancel_timer(self, attr: str) -> None:
         handle = getattr(self, attr)
         if handle is not None:
@@ -428,32 +529,38 @@ class DeviceController:
             # applied (before ANC_RESULT 0x28), so let that one settle first.
             if self._state["ancPending"]:
                 await self._wait_for(Op.ANC_RESULT, ANC_RESULT_TIMEOUT_S)
-            self._set(anc=setting.to_dict(), ancPending=True)
-            applied = False
-            for attempt in range(2):
-                log.info("send op=0x%02X len=%d (try %d)", frame[2], len(frame), attempt + 1)
-                try:
-                    echo = await self._send_and_wait(frame, Op.ANC, ANC_ECHO_TIMEOUT_S)
-                except TransportError as exc:
-                    self._set(ancPending=False)
-                    raise CommandError(MESSAGES.get(exc.code, MESSAGES["write_failed"])) from exc
-                if echo is None:
-                    # Some firmware (MeloBuds N70) stays silent when the scene is
-                    # already active; read it back and accept a matching value.
-                    echo = await self._query(Op.ANC)
-                if echo is not None and p.parse_anc(echo) == setting:
-                    applied = True
-                    break
-                # Echo of a different scene: the device was busy. Wait for it to
-                # settle, then send once more.
-                await self._wait_for(Op.ANC_RESULT, ANC_RESULT_TIMEOUT_S)
+            previous, shown = self._state["anc"], setting.to_dict()
+            self._set(anc=shown, ancPending=True)
+            try:
+                applied = await self._apply_anc(frame, setting)
+                reported = applied or await self._query(Op.ANC) is not None
+            except TransportError as exc:
+                self._revert("anc", shown, previous)
+                self._set(ancPending=False)
+                raise CommandError(MESSAGES.get(exc.code, MESSAGES["write_failed"])) from exc
             if not applied:
-                await self._query(Op.ANC)
+                if not reported:
+                    self._revert("anc", shown, previous)
                 self._set(ancPending=False)
                 raise CommandError("이어버드가 노이즈 제어 변경을 확인하지 않았어요. 다시 시도해 주세요.")
         self._cancel_timer("_anc_timeout")
         assert self._loop is not None
         self._anc_timeout = self._loop.call_later(ANC_RESULT_TIMEOUT_S, lambda: self._set(ancPending=False))
+
+    async def _apply_anc(self, frame: bytes, setting: p.AncSetting) -> bool:
+        for attempt in range(2):
+            log.info("send op=0x%02X len=%d (try %d)", frame[2], len(frame), attempt + 1)
+            echo = await self._send_and_wait(frame, Op.ANC, ANC_ECHO_TIMEOUT_S)
+            if echo is None:
+                # Some firmware (MeloBuds N70) stays silent when the scene is
+                # already active; read it back and accept a matching value.
+                echo = await self._query(Op.ANC)
+            if echo is not None and p.parse_anc(echo) == setting:
+                return True
+            # Echo of a different scene: the device was busy. Wait for it to
+            # settle, then send once more.
+            await self._wait_for(Op.ANC_RESULT, ANC_RESULT_TIMEOUT_S)
+        return False
 
     async def _wait_for(self, op: int, timeout: float) -> bytes | None:
         assert self._loop is not None
@@ -477,6 +584,7 @@ class DeviceController:
         preset = self._model.preset_by_key(key)
         if preset is None:
             raise CommandError("알 수 없는 이퀄라이저 프리셋이에요.")
+        self._queue_from("eq")
         self._set(eq={"preset": preset.key, "gains": None,
                       "bands": [[b.freq, b.gain_db, b.q, b.kind] for b in preset.bands]})
         # Preset clicks share the custom-EQ queue: rapid clicks send only the last one.
@@ -489,6 +597,7 @@ class DeviceController:
             frame = p.build_eq_custom(clean)
         except (TypeError, ValueError, p.ProtocolError) as exc:
             raise CommandError("사용자 지정 이퀄라이저 값이 올바르지 않아요.") from exc
+        self._queue_from("eq")
         self._set(eq={"preset": "custom", "gains": clean,
                       "bands": [[f, g, 1.0, 0] for f, g in zip(p.EQ_FREQS, clean)]})
         self._coalesce("eq", frame, Op.EQ, gap=EQ_WRITE_GAP_S)
@@ -499,12 +608,19 @@ class DeviceController:
             frame = p.build_balance(int(value))
         except (TypeError, ValueError, p.ProtocolError) as exc:
             raise CommandError("밸런스 값이 올바르지 않아요.") from exc
+        self._queue_from("balance")
         self._set(balance=int(value))
         self._coalesce("balance", frame, Op.BALANCE)
 
+    def _queue_from(self, key: str) -> None:
+        """Remember the confirmed value before the first change of a burst."""
+        if key not in self._before:
+            self._before[key] = copy.deepcopy(self._state.get(key))
+
     def _coalesce(self, key: str, frame: bytes, confirm_op: int, gap: float = 0.15) -> None:
         """Slider/rapid input: send only the newest value (at most one write per
-        `gap` seconds), then read it back once."""
+        `gap` seconds), then read it back. `key` is also the state field, which
+        returns to the value before the burst if the device never confirms."""
         self._latest[key] = frame
         task = self._coalescers.get(key)
         if task is not None and not task.done():
@@ -512,16 +628,27 @@ class DeviceController:
 
         async def run() -> None:
             try:
-                while key in self._latest:
-                    newest = self._latest.pop(key)
+                while True:
+                    while key in self._latest:
+                        newest = self._latest.pop(key)
+                        async with self._lock:
+                            await self._write(newest)
+                        await asyncio.sleep(gap)
+                    await asyncio.sleep(0.2)
                     async with self._lock:
-                        await self._write(newest)
-                    await asyncio.sleep(gap)
-                await asyncio.sleep(0.2)
-                async with self._lock:
-                    await self._query(confirm_op)
+                        reply = await self._query(confirm_op)
+                        if reply is None:
+                            await asyncio.sleep(RECHECK_DELAY_S)
+                            reply = await self._query(confirm_op)
+                    if key not in self._latest:  # else: changed again while reading back
+                        break
+                if reply is None:
+                    raise CommandError(MESSAGES["not_confirmed"])
+                self._before.pop(key, None)
             except (CommandError, TransportError) as exc:
-                self._set(message=str(exc) if isinstance(exc, CommandError) else MESSAGES["write_failed"])
+                self._latest.pop(key, None)
+                self._set(**{key: self._before.pop(key, None)})
+                self._notify(str(exc) if isinstance(exc, CommandError) else MESSAGES["write_failed"])
 
         self._coalescers[key] = self._spawn(run())
 
@@ -530,13 +657,15 @@ class DeviceController:
         op = TOGGLES.get(name)
         if op is None:
             raise CommandError("알 수 없는 설정이에요.")
-        self._set_nested("toggles", name, bool(on))
-        await self._write_then_confirm(p.build_toggle(op, bool(on)), op, settle=0.3)
+        await self._change("toggles", {**self._state["toggles"], name: bool(on)}, p.build_toggle(op, bool(on)), op,
+                           settle=0.3, accepted=lambda now: now.get(name) is bool(on),
+                           may_restart=name in RESTARTING_TOGGLES)
 
     async def set_wear(self, enabled: bool, anc_on_wear: bool) -> None:
         self._require_connected()
-        self._set(wear={"enabled": bool(enabled), "ancOnWear": bool(anc_on_wear)})
-        await self._write_then_confirm(p.build_wear(bool(enabled), bool(anc_on_wear)), Op.WEAR)
+        await self._change("wear", {"enabled": bool(enabled), "ancOnWear": bool(anc_on_wear)},
+                           p.build_wear(bool(enabled), bool(anc_on_wear)), Op.WEAR,
+                           accepted=lambda now: now["enabled"] is bool(enabled))
 
     async def set_tone_volume(self, level: int) -> None:
         self._require_connected()
@@ -544,8 +673,7 @@ class DeviceController:
             frame = p.build_tone_volume(int(level))
         except (TypeError, ValueError, p.ProtocolError) as exc:
             raise CommandError("알림음 볼륨 값이 올바르지 않아요.") from exc
-        self._set(toneVolume=int(level))
-        await self._write_then_confirm(frame, Op.TONE_VOLUME)
+        await self._change("toneVolume", int(level), frame, Op.TONE_VOLUME, accepted=lambda now: now == int(level))
 
     async def set_auto_off(self, minutes: int | None) -> None:
         self._require_connected()
@@ -553,8 +681,7 @@ class DeviceController:
             frame = p.build_auto_off(None if minutes is None else int(minutes))
         except (TypeError, ValueError, p.ProtocolError) as exc:
             raise CommandError("자동 전원 끄기 시간은 1~1440분 사이로 설정해 주세요.") from exc
-        self._set(autoOff={"minutes": minutes})
-        await self._write_then_confirm(frame, Op.AUTO_OFF)
+        await self._change("autoOff", {"minutes": minutes}, frame, Op.AUTO_OFF)
 
     async def set_disconnect_off(self, minutes: int | None) -> None:
         self._require_connected()
@@ -562,8 +689,7 @@ class DeviceController:
             frame = p.build_disconnect_off(None if minutes is None else int(minutes))
         except (TypeError, ValueError, p.ProtocolError) as exc:
             raise CommandError("연결 끊김 후 전원 끄기 값이 올바르지 않아요.") from exc
-        self._set(disconnectOff={"minutes": minutes})
-        await self._write_then_confirm(frame, Op.DISCONNECT_OFF)
+        await self._change("disconnectOff", {"minutes": minutes}, frame, Op.DISCONNECT_OFF)
 
     async def set_touch(self, slot: int, function: str) -> None:
         self._require_connected()
@@ -571,7 +697,9 @@ class DeviceController:
             data = p.build_touch_write(int(slot), str(function))
         except (TypeError, ValueError, p.ProtocolError) as exc:
             raise CommandError("터치 조작 설정이 올바르지 않아요.") from exc
-        self._set(touch={**(self._state.get("touch") or {}), str(int(slot)): str(function)})
+        previous = copy.deepcopy(self._state.get("touch"))
+        shown = {**(previous or {}), str(int(slot)): str(function)}
+        self._set(touch=shown)
         async with self._lock:
             try:
                 log.info("send touch slot=%d func=0x%02X", data[0], data[1])
@@ -579,9 +707,13 @@ class DeviceController:
                 await asyncio.sleep(0.25)
                 table = await self._transport.read(p.CHAR_TOUCH)
             except TransportError as exc:
+                self._revert("touch", shown, previous)
                 raise CommandError(MESSAGES.get(exc.code, MESSAGES["write_failed"])) from exc
             if table:
                 self._apply_touch(table)
+            else:
+                self._revert("touch", shown, previous)
+                raise CommandError(MESSAGES["not_confirmed"])
 
     async def rename(self, name: str) -> None:
         self._require_connected()
@@ -624,6 +756,6 @@ class DeviceController:
         self._require_connected()
         async with self._lock:
             await self._write(p.build_factory_reset())
-        self._storage.set("lastDevice", None)
+        self._remember(None)
         self._set(message="공장 초기화를 보냈어요. 이어버드가 모든 페어링 기록을 지우므로 "
                           "Windows 블루투스 설정에서 다시 페어링해 주세요.")

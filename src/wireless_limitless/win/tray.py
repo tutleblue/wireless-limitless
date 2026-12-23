@@ -31,6 +31,7 @@ IMAGE_ICON, LR_LOADFROMFILE, LR_DEFAULTSIZE = 1, 0x10, 0x40
 MF_STRING, MF_SEPARATOR = 0, 0x800
 TPM_RIGHTBUTTON, TPM_RETURNCMD = 0x2, 0x100
 ID_OPEN, ID_QUIT = 1, 2
+WM_TASKBAR_CREATED = user32.RegisterWindowMessageW("TaskbarCreated")  # broadcast when Explorer (re)starts
 
 LRESULT = ctypes.c_ssize_t
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
@@ -87,12 +88,15 @@ class TrayIcon:
         self._nid = NOTIFYICONDATAW(cbSize=ctypes.sizeof(NOTIFYICONDATAW), hWnd=self._hwnd, uID=1,
                                     uFlags=NIF_MESSAGE | NIF_ICON | NIF_TIP, uCallbackMessage=WM_TRAY,
                                     hIcon=hicon, szTip=self._tooltip[:127])
-        if not shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(self._nid)):
-            log.warning("tray icon could not be added")
+        self._add_icon()
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             user32.TranslateMessage(ctypes.byref(msg))
             user32.DispatchMessageW(ctypes.byref(msg))
+
+    def _add_icon(self) -> None:
+        if not shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(self._nid)):
+            log.warning("tray icon could not be added")
 
     def _cursor(self) -> tuple[int, int]:
         pt = wintypes.POINT()
@@ -107,6 +111,9 @@ class TrayIcon:
                     self._on_click(*self._cursor())
                 elif lparam == WM_RBUTTONUP:
                     self._menu(hwnd)
+                return 0
+            if msg == WM_TASKBAR_CREATED:
+                self._add_icon()
                 return 0
             if msg == WM_CLOSE:
                 shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(self._nid))

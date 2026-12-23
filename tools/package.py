@@ -35,10 +35,12 @@ def sensitive_needles() -> list[bytes]:
             needles += [variant.encode("utf-8"), variant.encode("utf-16-le")]
     settings = Path(os.environ.get("APPDATA", "")) / APP / "settings.json"
     try:
-        last = json.loads(settings.read_text(encoding="utf-8")).get("lastDevice") or {}
-        if last.get("address"):
-            addr = last["address"]
-            needles += [addr.encode(), addr.lower().encode(), addr.encode("utf-16-le")]
+        saved = json.loads(settings.read_text(encoding="utf-8"))
+        known = saved.get("qcyDevices") or {}
+        entries = [saved.get("lastDevice") or {}, *known.values()]
+        for addr in [*known, *(e.get("address") for e in entries)]:
+            if addr:
+                needles += [addr.encode(), addr.lower().encode(), addr.encode("utf-16-le")]
     except (OSError, ValueError, AttributeError):
         pass
     return [n for n in needles if n]

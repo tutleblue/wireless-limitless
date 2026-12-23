@@ -78,12 +78,15 @@ class DeviceHub:
             self._task.cancel()
 
     async def _poll(self) -> None:
+        logged = None  # with Bluetooth off the same error comes back on every poll
         while self._running:
             try:
                 await self._refresh()
-                self._error = None
+                self._error = logged = None
             except Exception as exc:  # noqa: BLE001 — keep polling
-                log.warning("device refresh failed: %s", exc)
+                if str(exc) != logged:
+                    logged = str(exc)
+                    log.warning("device refresh failed: %s", exc)
                 self._error = "블루투스 기기 정보를 읽지 못했어요. 블루투스가 켜져 있는지 확인해 주세요."
             self._ready = True
             self.changed()

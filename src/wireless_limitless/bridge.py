@@ -24,6 +24,7 @@ log = logging.getLogger(__name__)
 
 CALL_TIMEOUT_S = 25.0
 LONG_TIMEOUT_S = 60.0
+QUIT_DELAY_S = 0.6  # let the reply reach the page before the app quits for an update
 
 
 class StatePusher:
@@ -80,13 +81,9 @@ class Bridge:
         self._storage = storage
         self._pusher = pusher
         self._version = version
-        self._window = None
         self._shell: dict = {}
         self._update: updater.UpdateInfo | None = None
         self._updating = threading.Lock()
-
-    def _attach_window(self, window) -> None:
-        self._window = window
 
     def _attach_shell(self, **callbacks) -> None:
         self._shell = callbacks
@@ -249,6 +246,7 @@ class Bridge:
             self._updating.release()
             log.exception("update failed")
             return {"ok": False, "error": "업데이트에 실패했어요. 지금 버전은 그대로 쓸 수 있어요."}
-        if self._window is not None:
-            threading.Timer(0.6, self._window.destroy).start()
+        # Not window.destroy: closing the window only hides it to the tray, and
+        # the swap helper waits for this process to end.
+        threading.Timer(QUIT_DELAY_S, self._shell["quit_app"]).start()
         return {"ok": True}

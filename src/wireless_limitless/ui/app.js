@@ -272,7 +272,14 @@
   }
 
   // ------------------------------------------------------- QCY renderers
+  const seenNotice = {};  // per device: id of the last failure already shown
+  function renderNotice() {
+    const n = S.notice;
+    if (n && seenNotice[selKey] !== n.id) { seenNotice[selKey] = n.id; toast(n.text, 'error'); }
+  }
+
   function renderQcy() {
+    renderNotice();
     if (S.caps && (!caps || caps.vendorId !== S.caps.vendorId)) buildQcyCaps(S.caps);
     renderAnc();
     renderEq();

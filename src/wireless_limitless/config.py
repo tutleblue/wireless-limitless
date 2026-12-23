@@ -4,7 +4,7 @@ APP_NAME = "Wireless Limitless"
 APP_ID = "WirelessLimitless"
 EXE_NAME = "WirelessLimitless.exe"
 
-GITHUB_OWNER = "jykim5215"
+GITHUB_OWNER = "tutleblue"
 GITHUB_REPO = "wireless-limitless"
 
 WINDOW_SIZE = (1120, 760)
